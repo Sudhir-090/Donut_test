@@ -24,42 +24,6 @@ Then open <http://127.0.0.1:8000>.
 
 On Windows you can also run `.\serve.ps1` from inside this folder.
 
-## Publish on GitHub Pages
-
-All asset paths are relative (`./donut.glb`, `./vendor/...`), so the site works from a project URL such as `https://<username>.github.io/<repo>/`.
-
-### Option A — Publish this folder as its own repository
-
-1. Create a new repository on GitHub.
-2. Push the **contents** of this `Donut test` folder to the repository's default branch (`main`):
-
-   ```sh
-   cd "Donut test"
-   git init
-   git add .
-   git commit -m "Publish Donut Studio"
-   git branch -M main
-   git remote add origin https://github.com/<username>/<repo>.git
-   git push -u origin main
-   ```
-
-3. In the repository, go to **Settings → Pages**.
-4. Set **Source** to **Deploy from a branch**, choose **Branch: `main`** and **Folder: `/ (root)`**, then click **Save**.
-5. Wait a minute for the deployment, then open `https://<username>.github.io/<repo>/`.
-
-The included `.nojekyll` file tells GitHub Pages to serve the files as-is.
-
-### Option B — Publish from a parent repository (GitHub Actions)
-
-If you push the parent workspace that contains this `Donut test` folder, the workflow at `.github/workflows/pages.yml` builds and deploys this folder automatically.
-
-1. Push the parent repository to GitHub (default branch `main` or `master`).
-2. Go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-3. Push to the default branch, or run **Actions → Deploy Donut Studio to GitHub Pages → Run workflow**.
-4. Open the URL shown by the deployment.
-
-No build step is required — the workflow uploads the `Donut test` folder as the static site artifact.
-
 ## Files
 
 | File | Purpose |
