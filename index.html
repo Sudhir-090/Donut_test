@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffe3d6" />
+  <title>Donut Studio · Interactive 3D Donut</title>
+  <style>
+    :root {
+      --cocoa: #5a2b1b;
+      --cocoa-soft: #8a5a45;
+      --glass: rgba(255, 255, 255, 0.62);
+      --glass-border: rgba(255, 255, 255, 0.85);
+      --accent: #ff6b94;
+      --shadow: 0 18px 50px rgba(126, 52, 34, 0.16);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      font-family: ui-rounded, "SF Pro Rounded", "Segoe UI", "Trebuchet MS", system-ui, sans-serif;
+      color: var(--cocoa);
+      background:
+        radial-gradient(1100px 760px at 50% 34%, #fffaf1 0%, #ffe9da 44%, #ffd7df 78%, #ffc8d8 100%);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Soft animated colour blobs behind the transparent canvas */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(70px);
+      opacity: 0.55;
+      animation: drift 18s ease-in-out infinite alternate;
+    }
+    .blob.one { width: 44vmax; height: 44vmax; left: -12vmax; top: -14vmax; background: #ffd29d; }
+    .blob.two { width: 38vmax; height: 38vmax; right: -10vmax; top: 8vmax; background: #ffb3cc; animation-duration: 22s; animation-direction: alternate-reverse; }
+    .blob.three { width: 36vmax; height: 36vmax; left: 30vw; bottom: -20vmax; background: #ffe6a8; animation-duration: 26s; }
+
+    @keyframes drift {
+      from { transform: translate3d(0, 0, 0) scale(1); }
+      to   { transform: translate3d(3vmax, 2.5vmax, 0) scale(1.08); }
+    }
+
+    #scene {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      display: block;
+      outline: none;
+      touch-action: none;
+      cursor: grab;
+    }
+    #scene:active { cursor: grabbing; }
+    #scene.hovering { cursor: pointer; }
+
+    header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 3;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: clamp(16px, 3.4vw, 36px);
+      pointer-events: none;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: clamp(1.7rem, 4.2vw, 2.75rem);
+      line-height: 1;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+      color: var(--cocoa);
+      text-shadow: 0 2px 0 rgba(255, 255, 255, 0.55);
+    }
+    .brand h1 span { color: var(--accent); transition: color 0.35s ease; }
+    .brand p {
+      margin: 8px 0 0;
+      max-width: 34ch;
+      font-size: clamp(0.78rem, 1.6vw, 0.95rem);
+      line-height: 1.4;
+      color: var(--cocoa-soft);
+      font-weight: 600;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 8px 24px rgba(126, 52, 34, 0.08);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      color: var(--cocoa-soft);
+      white-space: nowrap;
+    }
+    .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: #4ec58b; box-shadow: 0 0 0 4px rgba(78, 197, 139, 0.18); }
+
+    .dock {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom, 18px));
+      transform: translateX(-50%);
+      z-index: 4;
+      width: min(720px, calc(100vw - 24px));
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 14px;
+      padding: 12px 14px;
+      border-radius: 24px;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(16px) saturate(1.15);
+      -webkit-backdrop-filter: blur(16px) saturate(1.15);
+    }
+
+    .flavors {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .dock-label {
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--cocoa-soft);
+      margin-right: 2px;
+    }
+
+    button {
+      font: inherit;
+      color: var(--cocoa);
+      cursor: pointer;
+      border: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:focus-visible {
+      outline: 2px solid var(--cocoa);
+      outline-offset: 2px;
+    }
+
+    .flavor {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 11px 0 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.55);
+      border: 1.5px solid transparent;
+      font-size: 0.78rem;
+      font-weight: 700;
+      transition: transform 0.16s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .flavor:hover { transform: translateY(-1px); background: rgba(255, 255, 255, 0.9); }
+    .flavor:active { transform: scale(0.96); }
+    .flavor[aria-pressed="true"] {
+      background: #fff;
+      border-color: var(--cocoa);
+      box-shadow: 0 4px 12px rgba(90, 43, 27, 0.14);
+    }
+    .swatch {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      box-shadow: inset 0 -3px 5px rgba(0, 0, 0, 0.14), inset 0 2px 3px rgba(255, 255, 255, 0.55);
+      flex: none;
+    }
+
+    .divider {
+      width: 1px;
+      height: 24px;
+      background: rgba(90, 43, 27, 0.14);
+    }
+
+    .actions { display: flex; align-items: center; gap: 7px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 13px;
+      border-radius: 999px;
+      background: var(--cocoa);
+      color: #fff8f0;
+      font-size: 0.78rem;
+      font-weight: 700;
+      transition: transform 0.16s ease, background 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 5px 14px rgba(90, 43, 27, 0.22);
+    }
+    .pill.ghost {
+      background: rgba(255, 255, 255, 0.62);
+      color: var(--cocoa);
+      box-shadow: none;
+      border: 1.5px solid rgba(90, 43, 27, 0.14);
+    }
+    .pill:hover { transform: translateY(-1px); }
+    .pill:active { transform: scale(0.96); }
+    .pill.ghost:hover { background: #fff; }
+    .pill .icon { font-size: 0.95rem; line-height: 1; }
+
+    .hint {
+      position: fixed;
+      right: clamp(16px, 3vw, 32px);
+      top: 50%;
+      z-index: 3;
+      transform: translateY(-50%) rotate(180deg);
+      writing-mode: vertical-rl;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(90, 43, 27, 0.38);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(max(18px, env(safe-area-inset-bottom, 18px)) + 86px);
+      transform: translate(-50%, 10px);
+      z-index: 5;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(90, 43, 27, 0.9);
+      color: #fff8f0;
+      font-size: 0.76rem;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    /* Loading / error curtain */
+    #curtain {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 50% 45%, #fffaf1 0%, #ffe3d6 60%, #ffd0dc 100%);
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+      text-align: center;
+      padding: 24px;
+    }
+    #curtain.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .loader {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .spinner {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 6px solid rgba(255, 107, 148, 0.22);
+      border-top-color: var(--accent);
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loader p { margin: 0; font-size: 0.9rem; font-weight: 700; color: var(--cocoa-soft); }
+    .loader code {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(90, 43, 27, 0.08);
+      font-size: 0.78rem;
+      color: var(--cocoa);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    @media (max-width: 560px) {
+      .hint { display: none; }
+      .badge { display: none; }
+      .divider { display: none; }
+      .dock { gap: 8px; padding: 10px; border-radius: 20px; }
+      .pill, .flavor { height: 32px; font-size: 0.74rem; }
+      header { padding: 16px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .blob { animation: none; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true">
+    <div class="blob one"></div>
+    <div class="blob two"></div>
+    <div class="blob three"></div>
+  </div>
+
+  <canvas id="scene" aria-label="Interactive 3D donut. Drag to orbit, scroll to zoom, and click the donut to spin it."></canvas>
+
+  <header>
+    <div class="brand">
+      <h1>Donut <span id="flavorWord">Studio</span></h1>
+      <p>An interactive 3D donut, baked as a watertight model with Sculta.</p>
+    </div>
+    <div class="badge"><span class="dot"></span> 54 watertight parts · GLB</div>
+  </header>
+
+  <div class="hint" aria-hidden="true">Drag · Scroll · Click the donut</div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="dock" role="group" aria-label="Donut controls">
+    <div class="flavors" role="group" aria-label="Icing flavour">
+      <span class="dock-label">Icing</span>
+      <button class="flavor" type="button" data-flavor="strawberry" aria-pressed="true">
+        <span class="swatch" style="background:#ff6b94"></span>Strawberry
+      </button>
+      <button class="flavor" type="button" data-flavor="chocolate" aria-pressed="false">
+        <span class="swatch" style="background:#6b3a26"></span>Chocolate
+      </button>
+      <button class="flavor" type="button" data-flavor="matcha" aria-pressed="false">
+        <span class="swatch" style="background:#8ec97c"></span>Matcha
+      </button>
+      <button class="flavor" type="button" data-flavor="blueberry" aria-pressed="false">
+        <span class="swatch" style="background:#807dff"></span>Blueberry
+      </button>
+      <button class="flavor" type="button" data-flavor="vanilla" aria-pressed="false">
+        <span class="swatch" style="background:#fff0c4"></span>Vanilla
+      </button>
+    </div>
+    <div class="divider" aria-hidden="true"></div>
+    <div class="actions">
+      <button class="pill" type="button" id="spinBtn" aria-pressed="true">
+        <span class="icon" aria-hidden="true">↻</span><span id="spinLabel">Auto-spin: On</span>
+      </button>
+      <button class="pill ghost" type="button" id="resetBtn">
+        <span class="icon" aria-hidden="true">⌂</span>Reset view
+      </button>
+    </div>
+  </div>
+
+  <div id="curtain">
+    <div class="loader" id="loader">
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Baking the donut…</p>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const canvas = document.getElementById('scene');
+    const curtain = document.getElementById('curtain');
+    const loaderBox = document.getElementById('loader');
+    const toastEl = document.getElementById('toast');
+    const flavorWord = document.getElementById('flavorWord');
+    const spinBtn = document.getElementById('spinBtn');
+    const spinLabel = document.getElementById('spinLabel');
+    const resetBtn = document.getElementById('resetBtn');
+    const flavorButtons = [...document.querySelectorAll('.flavor')];
+
+    const FLAVORS = {
+      strawberry: { color: '#ff6b94', roughness: 0.32, word: 'Studio' },
+      chocolate:  { color: '#6b3a26', roughness: 0.30, word: 'Chocolatier' },
+      matcha:     { color: '#8ec97c', roughness: 0.42, word: 'Garden' },
+      blueberry:  { color: '#807dff', roughness: 0.30, word: 'Dream' },
+      vanilla:    { color: '#fff0c4', roughness: 0.36, word: 'Classic' },
+    };
+
+    // ---------- renderer / scene ----------
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 60);
+    const TARGET = new THREE.Vector3(0, 0.42, 0);
+
+    // Soft studio reflections for the glossy icing
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.045);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.55;
+    pmrem.dispose();
+
+    // ---------- lights ----------
+    const hemi = new THREE.HemisphereLight(0xfff7ea, 0xffc9bd, 1.25);
+    scene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xfff1dd, 2.5);
+    key.position.set(3.2, 5.2, 3.8);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.camera.near = 1;
+    key.shadow.camera.far = 14;
+    key.shadow.camera.left = -3;
+    key.shadow.camera.right = 3;
+    key.shadow.camera.top = 3;
+    key.shadow.camera.bottom = -3;
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.02;
+    key.shadow.radius = 4;
+    scene.add(key);
+
+    const fill = new THREE.DirectionalLight(0xffd6e6, 0.75);
+    fill.position.set(-4, 2.5, -3.5);
+    scene.add(fill);
+
+    const rim = new THREE.DirectionalLight(0xffe3b8, 1.0);
+    rim.position.set(-1.5, 3.2, -4.5);
+    scene.add(rim);
+
+    // ---------- shadow catcher floor ----------
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 14),
+      new THREE.ShadowMaterial({ color: 0x7a3524, opacity: 0.22 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // ---------- controls ----------
+    const controls = new OrbitControls(camera, canvas);
+    controls.target.copy(TARGET);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.enablePan = false;
+    controls.minDistance = 2.15;
+    controls.maxDistance = 10.5;
+    controls.minPolarAngle = 0.2;
+    controls.maxPolarAngle = Math.PI / 2 - 0.045;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 1.35;
+    controls.rotateSpeed = 0.75;
+    controls.zoomSpeed = 0.8;
+
+    function homeCameraPosition() {
+      const aspect = window.innerWidth / window.innerHeight;
+      const widen = aspect < 1 ? Math.min(1.7, 0.85 / Math.max(aspect, 0.5)) : 1;
+      return new THREE.Vector3(0, 2.5 * widen, 5.2 * widen);
+    }
+    camera.position.copy(homeCameraPosition());
+    controls.update();
+
+    // ---------- model + animation state ----------
+    const donutRoot = new THREE.Group();
+    scene.add(donutRoot);
+
+    const state = {
+      icing: null,
+      meshes: [],
+      baseY: 0.455,
+      y: 0.455,
+      vy: 0,
+      spinVel: 0,
+      resetTween: null,
+      ready: false,
+    };
+    donutRoot.position.y = state.baseY;
+
+    // ---------- UI helpers ----------
+    let toastTimer = 0;
+    function toast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1500);
+    }
+
+    function nudge(vertical = 1.35, spin = 0) {
+      state.vy += vertical;
+      state.spinVel += spin;
+    }
+
+    function setFlavor(id) {
+      const flavor = FLAVORS[id];
+      if (!flavor) return;
+      if (state.icing) {
+        state.icing.color.set(flavor.color);
+        state.icing.roughness = flavor.roughness;
+        state.icing.needsUpdate = true;
+      }
+      document.documentElement.style.setProperty('--accent', flavor.color);
+      flavorWord.textContent = flavor.word;
+      flavorButtons.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.flavor === id)));
+      nudge(1.05, 0);
+    }
+
+    flavorButtons.forEach(btn => {
+      btn.addEventListener('click', () => setFlavor(btn.dataset.flavor));
+    });
+
+    spinBtn.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      spinBtn.setAttribute('aria-pressed', String(controls.autoRotate));
+      spinLabel.textContent = `Auto-spin: ${controls.autoRotate ? 'On' : 'Off'}`;
+    });
+
+    resetBtn.addEventListener('click', () => {
+      const fromPos = camera.position.clone();
+      const toPos = homeCameraPosition();
+      state.resetTween = { t: 0, fromPos, toPos };
+      controls.autoRotate = false;
+      spinBtn.setAttribute('aria-pressed', 'false');
+      spinLabel.textContent = 'Auto-spin: Off';
+      state.spinVel = 0;
+      toast('View reset');
+    });
+
+    // ---------- load the Sculta-made GLB ----------
+    const loader = new GLTFLoader();
+    loader.load(
+      './donut.glb',
+      (gltf) => {
+        const model = gltf.scene;
+        model.traverse((obj) => {
+          if (!obj.isMesh) return;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          state.meshes.push(obj);
+          const mat = obj.material;
+          if (mat && mat.name === 'icing') {
+            state.icing = mat;
+            mat.envMapIntensity = 1.15;
+          }
+          if (mat && mat.name && mat.name.startsWith('sugar_')) {
+            mat.envMapIntensity = 0.9;
+          }
+        });
+        donutRoot.add(model);
+        state.ready = true;
+        curtain.classList.add('hidden');
+        // gentle arrival bounce
+        nudge(0.9, 0);
+      },
+      undefined,
+      (err) => {
+        console.error('Failed to load donut.glb', err);
+        loaderBox.innerHTML = `
+          <p>Couldn't load <strong>donut.glb</strong>.</p>
+          <p>This page must be served over HTTP (<code>file://</code> is blocked by browsers).<br>
+          Preview locally with <code>python -m http.server 8000</code>, or publish it on GitHub Pages.<br>
+          Make sure <code>donut.glb</code> sits next to <code>index.html</code>.</p>
+        `;
+      }
+    );
+
+    // ---------- click / tap the donut to spin & bounce ----------
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downInfo = null;
+
+    function setPointer(event) {
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function hitsDonut(event) {
+      if (!state.meshes.length) return false;
+      setPointer(event);
+      raycaster.setFromCamera(pointer, camera);
+      return raycaster.intersectObjects(state.meshes, false).length > 0;
+    }
+
+    canvas.addEventListener('pointerdown', (event) => {
+      downInfo = { x: event.clientX, y: event.clientY, time: performance.now() };
+    });
+
+    canvas.addEventListener('pointerup', (event) => {
+      if (!downInfo) return;
+      const dx = event.clientX - downInfo.x;
+      const dy = event.clientY - downInfo.y;
+      const moved = Math.hypot(dx, dy);
+      const elapsed = performance.now() - downInfo.time;
+      downInfo = null;
+      if (moved > 6 || elapsed > 600 || event.button !== 0) return;
+      if (!hitsDonut(event)) return;
+      const side = event.clientX < window.innerWidth / 2 ? -1 : 1;
+      nudge(1.8, side * 9.5);
+      toast(side > 0 ? 'Wheee! ✦' : 'Spin! ✦');
+    });
+
+    canvas.addEventListener('pointermove', (event) => {
+      if (downInfo) return;
+      canvas.classList.toggle('hovering', hitsDonut(event));
+    });
+
+    canvas.addEventListener('pointerleave', () => canvas.classList.remove('hovering'));
+
+    // ---------- resize ----------
+    function onResize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(w, h, false);
+    }
+    window.addEventListener('resize', onResize);
+
+    // ---------- render loop ----------
+    // Debug handle (harmless, handy for poking at the scene from the console)
+    window.__donut = { camera, controls, donutRoot, state };
+
+    const clock = new THREE.Clock();
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+      controls.autoRotate = false;
+      spinBtn.setAttribute('aria-pressed', 'false');
+      spinLabel.textContent = 'Auto-spin: Off';
+    }
+
+    function easeInOutCubic(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // camera reset tween
+      if (state.resetTween) {
+        const tw = state.resetTween;
+        tw.t = Math.min(1, tw.t + dt / 0.65);
+        const e = easeInOutCubic(tw.t);
+        camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
+        controls.target.lerp(TARGET, e * 0.35);
+        if (tw.t >= 1) {
+          camera.position.copy(tw.toPos);
+          controls.target.copy(TARGET);
+          controls.autoRotate = true;
+          spinBtn.setAttribute('aria-pressed', 'true');
+          spinLabel.textContent = 'Auto-spin: On';
+          state.resetTween = null;
+        }
+      }
+
+      // springy vertical bounce
+      if (state.ready) {
+        const k = 150;
+        const c = 11;
+        state.vy += (-k * (state.y - state.baseY) - c * state.vy) * dt;
+        state.y += state.vy * dt;
+        donutRoot.position.y = state.y;
+
+        // spin impulse with smooth damping
+        donutRoot.rotation.y += state.spinVel * dt;
+        state.spinVel *= Math.exp(-dt * 1.35);
+
+        // subtle tilt while bouncing
+        donutRoot.rotation.x = THREE.MathUtils.clamp(-state.vy * 0.018, -0.09, 0.09);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
